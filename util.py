@@ -139,8 +139,6 @@ def parse_args():
         if args.debug_linefit is not None: args.ncores = 1
         else: args.ncores = cpu_count() - 1
 
-    args.extent = (-msa_arcsec_span_x/2, msa_arcsec_span_x/2, -msa_arcsec_span_y/2, msa_arcsec_span_y/2)
-
     return args
 
 # ----------------------------------------------------------------

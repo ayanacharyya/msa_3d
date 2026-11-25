@@ -84,7 +84,13 @@ if __name__ == "__main__":
         except Exception as e:
             print(f'Skipping id {args.id} due to {e}')
             continue
-        
+
+        # --------determine map extent----------------
+        msa_npix_y, msa_npix_x = np.shape(logOH_map_ayan['sfr']['map'])
+        msa_arcsec_span_x  = msa_npix_x * msa_pix_size_arcsec
+        msa_arcsec_span_y  = msa_npix_y * msa_pix_size_arcsec
+        args.extent = (-msa_arcsec_span_x/2, msa_arcsec_span_x/2, -msa_arcsec_span_y/2, msa_arcsec_span_y/2)
+
         # -------------setup the figure-----------------
         fig, axes = plt.subplots(2 if args.plot_snr else 1, 2, figsize=(6.5, 6 if args.plot_snr else 4.5))
         fig.subplots_adjust(left=0.1, right=0.93, top=0.93, bottom=0.12, wspace=0.)

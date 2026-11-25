@@ -72,6 +72,7 @@ from matplotlib import cm as mpl_cm
 from matplotlib.backends.backend_pdf import PdfPages
 import mplcyberpunk
 import matplotlib.patches as patches
+import matplotlib.patheffects as path_effects
 import matplotlib.ticker as ticker
 from matplotlib.collections import PatchCollection
 
@@ -107,9 +108,3 @@ except Exception:
 
 # ------------MSA-3D properties hard-coded------------------
 msa_pix_size_arcsec = 0.08 # from end of S 2.4 of Barisic+25
-msa_arcsec_span_x = 1.84 # arcseconds, corresponding to 23 pixels on x-axis
-msa_arcsec_span_y = 2.48 # arcseconds, corresponding to 31 pixels on y-axis
-
-msa_npix_x = int(msa_arcsec_span_x / msa_pix_size_arcsec) # 23
-msa_npix_y = int(msa_arcsec_span_y / msa_pix_size_arcsec) # 31, because the smallest cube in the lot is 23 x 32 pixels
-

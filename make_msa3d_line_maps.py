@@ -664,9 +664,9 @@ def plot_2D_map(image, ax, label, args, cmap='cividis', clabel='', takelog=True,
     ax.add_patch(plt.Rectangle((- args.upto_arcsec, - args.upto_arcsec), 2 * args.upto_arcsec, 2 * args.upto_arcsec, lw=0.5, color='r', fill=False))
     
     ax.scatter(0, 0, marker='x', s=10, c='grey')
-    ax.set_aspect('equal') 
     
     ax = annotate_axes(ax, 'Offset (arcsec)', 'Offset (arcsec)', fontsize=args.fontsize / args.fontfactor, label=label, clabel=clabel, hide_xaxis=hide_xaxis, hide_yaxis=hide_yaxis, hide_cbar=hide_cbar, p=p, hide_cbar_ticks=hide_cbar_ticks, cticks_integer=cticks_integer)
+    ax.set_aspect('equal') 
 
     return ax
 
@@ -677,20 +677,21 @@ def plot_line_flux_maps(fit_results, args):
     Returns the figure handle
     '''
     # --------------setting up figures------------------------
-    show_log = True
-    nrow, ncol = 2, 4
+    show_log = False #True
+    nrow, ncol = 2, 3
     if show_log: cmin, cmax, ncbins = -21, -18, 6
-    else: cmin, cmax, ncbins = 0, 1e-18, 4
+    else: cmin, cmax, ncbins = 1e-20, 1e-19, 4
     cmin_snr, cmax_snr = 1, 10
     cmap = 'cividis'
-    fig, axes = plt.subplots(nrow, ncol, figsize=(8, 6), layout='constrained')
+    fig, axes = plt.subplots(nrow, ncol, figsize=(7, 7.5), layout='constrained')
 
     if args.plot_snr:
         fig_snr, axes_snr = plt.subplots(nrow, ncol, figsize=(8, 6), layout='constrained')
     
     # ----------plot line maps--------------------
     available_lines = list(fit_results.keys())
-    for index, fitted_line in enumerate(args.line_list):
+    lines_to_plot = ['H-beta', 'OIII-5007', 'H-alpha', 'NII-6584', 'SII-6717', 'SII-6730']
+    for index, fitted_line in enumerate(lines_to_plot):
         row = index // ncol
         col = index % ncol
         if fitted_line not in available_lines:
@@ -702,12 +703,12 @@ def plot_line_flux_maps(fit_results, args):
         fluxmap = unp.nominal_values(line_map.data)
 
         # ------------plot linemap--------------
-        axes[row, col] = plot_2D_map(fluxmap, axes[row, col], f'{args.line_list[index]}', args, cmap=cmap, takelog=show_log, vmin=cmin, vmax=cmax, hide_xaxis=row < nrow - 1, hide_yaxis=col > 0)
+        axes[row, col] = plot_2D_map(fluxmap, axes[row, col], f'{fitted_line}', args, cmap=cmap, takelog=show_log, vmin=cmin, vmax=cmax, hide_xaxis=row < nrow - 1, hide_yaxis=col > 0)
 
         if args.plot_snr:
             errmap = unp.std_devs(line_map.data)
             snrmap = fluxmap / errmap
-            axes_snr[row, col] = plot_2D_map(snrmap, axes_snr[row, col], f'{args.line_list[index]}: SNR', args, cmap=cmap, takelog=False, vmin=cmin_snr, vmax=cmax_snr, hide_xaxis=row < nrow - 1, hide_yaxis=col > 0)
+            axes_snr[row, col] = plot_2D_map(snrmap, axes_snr[row, col], f'{fitted_line}: SNR', args, cmap=cmap, takelog=False, vmin=cmin_snr, vmax=cmax_snr, hide_xaxis=row < nrow - 1, hide_yaxis=col > 0)
 
     # --------common colorbar------------------
     fig = make_colorbar_top(fig, axes, f'ID {args.id}: Log flux (ergs/s/cm^2)' if show_log else f'ID {args.id}: Flux (ergs/s/cm^2)', cmap, cmin, cmax, ncbins, args.fontsize, aspect=60)
@@ -944,7 +945,13 @@ if __name__ == "__main__":
             save_line_maps_fits(fit_results, args.maps_fits_file, wcs, args)
         else:
             fit_results, spatial_header = read_line_maps_fits(args.maps_fits_file, args)
-        
+
+        # --------determine map extent----------------
+        msa_npix_y, msa_npix_x = np.shape(fit_results['OIII-5007']['flux'])
+        msa_arcsec_span_x  = msa_npix_x * msa_pix_size_arcsec
+        msa_arcsec_span_y  = msa_npix_y * msa_pix_size_arcsec
+        args.extent = (-msa_arcsec_span_x/2, msa_arcsec_span_x/2, -msa_arcsec_span_y/2, msa_arcsec_span_y/2)
+
         # --------plot the emission line maps-------------
         if args.plot_line_flux_maps:
             fig = plot_line_flux_maps(fit_results, args)

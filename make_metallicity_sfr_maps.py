@@ -712,6 +712,8 @@ def compute_quant_maps(fit_results, args):
     # -----------get SFR map----------
     Halpha_map, Halpha_int = get_emission_line_map('H-alpha', fit_results, args)
     sfr_map = compute_SFR(Halpha_map, args.distance)
+    pix_area = (msa_pix_size_arcsec / cosmo.arcsec_per_kpc_proper(args.redshift).value) ** 2 # converting arcsec to kpc
+    sfr_map = sfr_map / pix_area # converts from Msun/yr to Msun/yr/kpc^2
     sfr_int = compute_SFR(Halpha_int, args.distance)
     quant_maps.update(update_quant_dict('sfr', sfr_map, sfr_int))
 
@@ -842,7 +844,7 @@ def plot_met_sfr_corr(ax, quant_maps, args, color='salmon', colorby=None, cmap='
     ax.set_xlim(log_sfr_min, log_sfr_max)
     ax.set_ylim(logOH_min, logOH_max)
 
-    ax = annotate_axes(ax, r'Log SFR (M$_\odot$/yr)', r'$\log$ O/H + 12', fontsize=args.fontsize / args.fontfactor, clabel=clabel, hide_xaxis=hide_xaxis, hide_yaxis=hide_yaxis, hide_cbar=hide_cbar, p=p, hide_cbar_ticks=hide_cbar_ticks, cticks_integer=cticks_integer)
+    ax = annotate_axes(ax, r'Log $\Sigma_{\mathrm{SFR}}$ (M$_\odot$ yr$^{-1}$ kpc$^{-2}$)', r'$\log$ O/H + 12', fontsize=args.fontsize / args.fontfactor, clabel=clabel, hide_xaxis=hide_xaxis, hide_yaxis=hide_yaxis, hide_cbar=hide_cbar, p=p, hide_cbar_ticks=hide_cbar_ticks, cticks_integer=cticks_integer)
 
     return ax, linefit_odr
 # -------------------------------------------------------------------------------------------------------------------
@@ -952,7 +954,7 @@ if __name__ == "__main__":
 
     logOH_min, logOH_max = 7.0, 9.0
     #logOH_min, logOH_max = None, None
-    log_sfr_min, log_sfr_max = -4, 1
+    log_sfr_min, log_sfr_max = -4.3, 0.7
     
     show_flux_log = True
     if show_flux_log: cmin, cmax, ncbins = -21, -18, 6
@@ -1024,7 +1026,13 @@ if __name__ == "__main__":
                 save_quant_maps_fits(quant_maps, args.quants_fits_file, wcs, args) # save the quanttity maps in fits file
             else:
                 quant_maps, spatial_header = read_quant_maps_fits(args.quants_fits_file)
-            
+
+            # --------determine map extent----------------
+            msa_npix_y, msa_npix_x = np.shape(quant_maps['sfr']['map'])
+            msa_arcsec_span_x  = msa_npix_x * msa_pix_size_arcsec
+            msa_arcsec_span_y  = msa_npix_y * msa_pix_size_arcsec
+            args.extent = (-msa_arcsec_span_x/2, msa_arcsec_span_x/2, -msa_arcsec_span_y/2, msa_arcsec_span_y/2)
+
             # --------plot EB_V and line maps-------------
             if args.plot_ebv:
                 lines_to_plot = ['H-beta', 'H-alpha']
@@ -1171,13 +1179,16 @@ if __name__ == "__main__":
         df_out = pd.DataFrame(output_rows_list)
 
         # --------computing tmix---------
-        A, alpha = 2.5e-4, 1.5
+        A = 2.5e-4 # from Kennicutt1998
+        alpha = 1.5 # from Kennicutt and De Los Reyes 2021
         beta = 1 - 1/alpha
-        B = A ** (1 / alpha)
+        B = 1. / (A ** (1 / alpha)) # in Myr
         log_slope = unp.uarray(df_out['logZ_logSFR_slope'], df_out['logZ_logSFR_slope_u'])
-        df_out['pix_area'] = msa_pix_size_arcsec / df_out['redshift'].apply(lambda x: cosmo.arcsec_per_kpc_proper(x).value) # converting arcsec to kpc
-        Sigma = df_out['sfr'] / df_out['pix_area']
-        t_mix = log_slope / (B * (Sigma ** beta) * (beta + log_slope)) # in yr
+        df_out['pix_area'] = (msa_pix_size_arcsec / df_out['redshift'].apply(lambda x: cosmo.arcsec_per_kpc_proper(x).value)) ** 2 # converting arcsec to kpc and then kpc^2
+        df_out['sigma_sfr'] = df_out['sfr'] / df_out['pix_area'] # Msun/yr/kpc^2
+        epsilon = log_slope / (beta + log_slope) # epsilon = t_mix / t_dep
+        t_dep = B / (df_out['sigma_sfr'] ** beta) # t_dep = Sigma_g / Sigma_SFR; in Myr (because of the unit conversion in KSR of Sigma_g from Msun/pc^2 to Msun/kpc^2)
+        t_mix =  epsilon * t_dep  # in Myr
         #t_mix = unp.log10(t_mix)
         df_out['t_mix'] = unp.nominal_values(t_mix)
         df_out['t_mix_u'] = unp.std_devs(t_mix)

@@ -114,6 +114,12 @@ if __name__ == "__main__":
         line = 'H-alpha'
         params = ['vel', 'sigma']
 
+        # --------determine map extent----------------
+        msa_npix_y, msa_npix_x = np.shape(fit_results_ayan[line]['flux'])
+        msa_arcsec_span_x  = msa_npix_x * msa_pix_size_arcsec
+        msa_arcsec_span_y  = msa_npix_y * msa_pix_size_arcsec
+        args.extent = (-msa_arcsec_span_x/2, msa_arcsec_span_x/2, -msa_arcsec_span_y/2, msa_arcsec_span_y/2)
+        
         # -------------setup the figure-----------------
         nrow, ncol = 2, 3
         fig, axes = plt.subplots(nrow, ncol, figsize=(7, 5.5))
