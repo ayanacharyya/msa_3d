@@ -88,7 +88,7 @@ def plot_tmix_vdisp(df, args, cmap='plasma'):
     return fig
 
 # --------------------------------------------------------------------------------------------------------------------
-def plot_new_tmix_estimates(df, args, cmap='plasma', colorcol=None, fixed_color = 'cornflowerblue'):
+def plot_new_tmix_estimates(df, args, cmap='plasma', colorcol=None, fixed_color = 'cornflowerblue', do_fit=True):
     '''
     Makes and saves a 4-panel plot: Z-SFR slope vs mass, tmix vs mass, tmix vs vdisp and tmix vs vdisp from Juan
     Returns figure handle
@@ -111,11 +111,35 @@ def plot_new_tmix_estimates(df, args, cmap='plasma', colorcol=None, fixed_color 
             yerr = df[ycol + '_u'] if ycol + '_u' in df else None
             ax.errorbar(df[xcol], df[ycol], yerr=yerr, xerr=xerr, fmt='none', lw=1, color=fixed_color, alpha=0.7, zorder=-5)
 
+            # -----------fitting scatter plot----------------------
+            if do_fit:# and 'foggie' in ycol:
+                xarr = np.linspace(vmin_dict[xcol] * 1.10 if vmin_dict[xcol] is not None else df[xcol].min() * 0.8, 
+                                vmax_dict[xcol] * 0.95 if vmax_dict[xcol] is not None else df[xcol].max() * 1.2, 
+                                20)
+                ycol_to_fit = f'log_{ycol}'
+                quant = unp.log10(df[ycol]) # taking log before fitting, so that polynomial fitting is in log space
+                df[ycol_to_fit] = unp.nominal_values(quant)
+                df[ycol_to_fit + '_u'] = unp.std_devs(quant)
+
+                linefit_odr = odr_fit(df, quant_x=xcol, quant_y=ycol_to_fit, recenter_y=False)
+
+                fit_color = 'salmon'
+                yarr = 10 ** (np.poly1d(linefit_odr)(xarr)) # taking anti-log again before plotting
+                y_fitted = unp.nominal_values(yarr)
+                y_low = unp.nominal_values(yarr) - unp.std_devs(yarr)
+                y_up = unp.nominal_values(yarr) + unp.std_devs(yarr)
+
+                ax.plot(xarr, y_fitted, color=fit_color, lw=1, ls='dashed')
+                #ax.fill_between(xarr, y_low, y_up, color=fit_color, lw=0, alpha=0.3)
+                
+                value_text = f'Slope = {linefit_odr[0]: .2f}'
+                ax.text(0.1, 0.05, value_text, c=fit_color, fontsize=args.fontsize / args.fontfactor, ha='left', va='bottom', transform=ax.transAxes)
+            
             # ----------annotating plot----------------------------------
             ax = annotate_axes(ax, f'{label_dict[xcol]} ({unit_dict[xcol]})', f'{label_dict[ycol]} ({unit_dict[ycol]})', 
                                xlim=[vmin_dict[xcol], vmax_dict[xcol]], ylim=[vmin_dict[ycol], vmax_dict[ycol]], args=args, 
                                hide_xaxis=i < len(tmix_cols) - 1, hide_yaxis=j > 0)
-            #ax.set_yscale('log')
+            ax.set_yscale('log')
 
     # -----single shared colorbar on the right-------
     if colorcol is not None:
@@ -527,7 +551,7 @@ def compute_tmix_from_accretion(
     slope_err_col: str = "logZ_logSFR_slope_u",
     sfr_surf_col: str = "sigma_sfr",
     out_col: str = '',
-    propagate_err: bool = False,
+    propagate_err: bool = True,
 ) -> pd.DataFrame:
     """
     Compute effective metal-mixing timescale t_mix [Myr] (and optional uncertainty)
@@ -673,15 +697,15 @@ label_dict = {'redshift':'Redshift', 'log_mass':'Log stellar mass', 'log_sfr':'L
 unit_dict = {'redshift':'', 'log_mass':r'M$_{\odot}$', 'log_sfr':r'M$_{\odot}$/yr', 'Zgrad_kpc':'dex/kpc', 'Zgrad_re':r'dex/r$_e$', 'logZ_logSFR_slope':'', 'vdisp_mean':'km/s', 'vdisp_50':'km/s', 't_mix':'Myr', 'sigma0':'km/s', 't_mix_ms':'Myr', 't_mix_halo':'Myr', 't_mix_ks':'Myr', 't_mix_foggie':'Myr'}
 
 # for Zdiag = 'NB'
-vmin_dict = {'redshift':0.9, 'log_mass':8.0, 'log_sfr':-4.0, 'Zgrad_kpc':-2, 'Zgrad_re':-2, 'logZ_logSFR_slope':-100, 'vdisp_mean':50, 'vdisp_50':50, 't_mix':-300, 'sigma0':None, 't_mix_ms':None, 't_mix_halo':None, 't_mix_ks':None, 't_mix_foggie':None}
-vmax_dict = {'redshift':1.9, 'log_mass':11.0, 'log_sfr':1.0, 'Zgrad_kpc':2, 'Zgrad_re':2, 'logZ_logSFR_slope':100, 'vdisp_mean':150, 'vdisp_50':150, 't_mix':1000, 'sigma0':None, 't_mix_ms':None, 't_mix_halo':None, 't_mix_ks':None, 't_mix_foggie':None}
-    
+# vmin_dict = {'redshift':0.9, 'log_mass':8.0, 'log_sfr':-4.0, 'Zgrad_kpc':-2, 'Zgrad_re':-2, 'logZ_logSFR_slope':-100, 'vdisp_mean':50, 'vdisp_50':50, 't_mix':-300, 'sigma0':None, 't_mix_ms':None, 't_mix_halo':None, 't_mix_ks':None, 't_mix_foggie':None}
+# vmax_dict = {'redshift':1.9, 'log_mass':11.0, 'log_sfr':1.0, 'Zgrad_kpc':2, 'Zgrad_re':2, 'logZ_logSFR_slope':100, 'vdisp_mean':150, 'vdisp_50':150, 't_mix':1000, 'sigma0':None, 't_mix_ms':None, 't_mix_halo':None, 't_mix_ks':None, 't_mix_foggie':None}
+
+vmin_dict = {'redshift':0.9, 'log_mass':8.0, 'log_sfr':-4.0, 'Zgrad_kpc':-2, 'Zgrad_re':-2, 'logZ_logSFR_slope':-100, 'vdisp_mean':50, 'vdisp_50':50, 't_mix':-300, 'sigma0':None, 't_mix_ms':10, 't_mix_halo':10, 't_mix_ks':10, 't_mix_foggie':10}
+vmax_dict = {'redshift':1.9, 'log_mass':11.0, 'log_sfr':1.0, 'Zgrad_kpc':2, 'Zgrad_re':2, 'logZ_logSFR_slope':100, 'vdisp_mean':150, 'vdisp_50':150, 't_mix':1000, 'sigma0':None, 't_mix_ms':1000, 't_mix_halo':2000, 't_mix_ks':2000, 't_mix_foggie':4000}
+
 # for Zdiag = 'R3'
 # vmin_dict = {'redshift':0.9, 'log_mass':8.0, 'log_sfr':-4.0, 'Zgrad_kpc':-2, 'Zgrad_re':-2, 'logZ_logSFR_slope':-0.5, 'vdisp_mean':50, 'vdisp_50':50, 't_mix':-100, 'sigma0':None, 't_mix_ms':None, 't_mix_halo':None, 't_mix_ks':None, 't_mix_foggie':None}
 # vmax_dict = {'redshift':1.9, 'log_mass':11.0, 'log_sfr':1.0, 'Zgrad_kpc':2, 'Zgrad_re':2, 'logZ_logSFR_slope':0.7, 'vdisp_mean':150, 'vdisp_50':150, 't_mix':300, 'sigma0':None, 't_mix_ms':None, 't_mix_halo':None, 't_mix_ks':None, 't_mix_foggie':None}
-
-# vmin_dict = {'redshift':0.9, 'log_mass':8.0, 'log_sfr':-4.0, 'Zgrad_kpc':-2, 'Zgrad_re':-2, 'logZ_logSFR_slope':-0.3, 'vdisp_mean':None, 'vdisp_50':None, 't_mix':-70, 't_mix_ms':None, 't_mix_halo':None, 't_mix_ks':None}
-# vmax_dict = {'redshift':1.9, 'log_mass':11.0, 'log_sfr':1.0, 'Zgrad_kpc':2, 'Zgrad_re':2, 'logZ_logSFR_slope':0.4, 'vdisp_mean':None, 'vdisp_50':None, 't_mix':100, 't_mix_ms':None, 't_mix_halo':None, 't_mix_ks':None}
 
 # --------------------------------------------------------------------------------------------------------------------
 if __name__ == "__main__":
