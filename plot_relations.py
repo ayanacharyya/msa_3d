@@ -117,7 +117,8 @@ def plot_new_tmix_estimates(df, args, cmap='plasma', colorcol=None, fixed_color 
                                 vmax_dict[xcol] * 0.95 if vmax_dict[xcol] is not None else df[xcol].max() * 1.2, 
                                 20)
                 ycol_to_fit = f'log_{ycol}'
-                quant = unp.log10(df[ycol]) # taking log before fitting, so that polynomial fitting is in log space
+                yerr_to_log = df[ycol + '_u'] if ycol + '_u' in df else np.zeros(len(df))
+                quant = unp.log10(unp.uarray(df[ycol], yerr_to_log)) # taking log before fitting, so that polynomial fitting is in log space; carrying the t_mix errors into log space
                 df[ycol_to_fit] = unp.nominal_values(quant)
                 df[ycol_to_fit + '_u'] = unp.std_devs(quant)
 
@@ -200,7 +201,7 @@ def plot_tmix_gamma_space(df, args, xcol='sigma_sfr', ycol='logZ_logSFR_slope', 
         t_mix = eps * t_dep
         
         # --------filter for physically valid steady-state regime (t_mix > 0 and Z > 0)------
-        valid_mask = (eps > 0) & (1 - (1 - a) * eps > 0) & (t_mix < 5000)
+        valid_mask = (eps > 0) & (1 - (1 - a_local) * eps > 0) & (t_mix < 5000)
         t_mix_masked = np.where(valid_mask, t_mix, np.nan)
         
         # -----filled contours of log10(t_mix in Myr)------
@@ -302,7 +303,7 @@ def plot_tmix_accretion_space(df, args, ycol='logZ_logSFR_slope', gammas=[1.0, 1
         t_mix = eps * t_dep_ref
         
         # ---mask unphysical steady-state regions (t_mix <= 0 or Z <= 0)-------
-        valid_mask = (eps > 0) & (1 - (1 - A_GRID) * eps > 0) & (t_mix < 5000)
+        valid_mask = (eps > 0) & (1 - (1 - a_local) * eps > 0) & (t_mix < 5000)
         t_mix_masked = np.where(valid_mask, t_mix, np.nan)
         
         # ----contour map of log10(t_mix)--------
@@ -578,16 +579,26 @@ def compute_tmix_from_accretion(
     t_mix = eps * t_dep_myr
 
     # Physical steady-state conditions: t_mix > 0 and equilibrium Z > 0
-    z_denom = 1.0 - (1.0 - a0) * eps
+    z_denom = 1.0 - (1.0 - a_local) * eps
     valid = (eps > 0.0) & (z_denom > 0.0)
 
     col_name = f"t_mix_{a0_col}" if out_col == '' else out_col
     out[col_name] = np.where(valid, t_mix, np.nan)
 
-    if propagate_err and slope_err_col in out.columns:
-        dS = out[slope_err_col].to_numpy(dtype=float)
-        dt_dS = t_dep_myr * (beta - a0 * (gamma - 1.0)) / (denom ** 2)
-        out[f"{col_name}_u"] = np.where(valid, np.abs(dt_dS) * dS, np.nan)
+    if propagate_err:
+        # ------propagating slope uncertainty deterministically with unumpy (only S carries an error here)------
+        # missing / non-finite slope errors give NaN t_mix errors rather than being silently treated as zero
+        if slope_err_col in out.columns:
+            dS = out[slope_err_col].to_numpy(dtype=float)
+        else:
+            print(f'WARNING: {slope_err_col} not found in dataframe; {col_name}_u will be NaN')
+            dS = np.full(len(out), np.nan, dtype=float)
+
+        S_u = unp.uarray(S, dS)
+        denom_u = S_u * (1.0 - a_local) - a_local * (gamma - 1.0)
+        eps_u = (S_u - beta) / denom_u
+        t_mix_u = eps_u * t_dep_myr
+        out[f"{col_name}_u"] = np.where(valid, unp.std_devs(t_mix_u), np.nan)
 
     return out
 
@@ -665,8 +676,12 @@ def compute_tmix_from_foggie_fits(
     out['foggie_mass_bin'] = matched_bin_arr
 
     if propagate_err:
-        dS = out[slope_err_col].to_numpy(dtype=float) if slope_err_col in out.columns else np.zeros(n_rows, dtype=float)
-        dS = np.where(np.isfinite(dS), dS, 0.0)
+        # missing / non-finite slope errors give NaN t_mix errors rather than being silently treated as zero
+        if slope_err_col in out.columns:
+            dS = out[slope_err_col].to_numpy(dtype=float)
+        else:
+            print(f'WARNING: {slope_err_col} not found in dataframe; {col_name}_u will be NaN')
+            dS = np.full(n_rows, np.nan, dtype=float)
 
         S_u = unp.uarray(S, dS)
         a0_u = unp.uarray(a0_arr, a0_err_arr)
